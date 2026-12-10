@@ -88,6 +88,32 @@ def parse_repos(resp, wanted):
     return out
 
 
+def guard_against_drop(total):
+    """Refuse to overwrite good data with a calendar that suddenly lost most of it.
+
+    The yearly total moves slowly (one day enters, one leaves). A collapse such as
+    143 -> 3 means the token stopped seeing private contributions (the profile
+    setting "Include private contributions" was switched off, or STATS_TOKEN
+    expired), not that the activity vanished. Failing here keeps the last good
+    cards online and makes GitHub email about the failed run.
+    Set ALLOW_DROP=1 to accept the new numbers on purpose.
+    """
+    if os.environ.get("ALLOW_DROP") == "1" or not DATA.exists():
+        return
+    try:
+        prev = json.loads(DATA.read_text()).get("total", 0)
+    except (ValueError, OSError):
+        return
+    if prev >= 20 and total < prev * 0.5:
+        sys.exit(
+            f"Contribution total fell from {prev} to {total}; keeping the old data. "
+            "Private contributions are probably no longer visible to the token: "
+            "add/renew the STATS_TOKEN secret (classic PAT, scope read:user) or "
+            "re-enable 'Include private contributions on my profile'. "
+            "Run with ALLOW_DROP=1 to accept the new total."
+        )
+
+
 def main():
     token = os.environ.get("GH_TOKEN") or os.environ.get("GITHUB_TOKEN")
     if not token:
@@ -107,6 +133,7 @@ def main():
         },
     )
     total, days = parse_calendar(cal)
+    guard_against_drop(total)
 
     wanted = [r["repo"] for r in cfg.get("repos", [])]
     repos = {}

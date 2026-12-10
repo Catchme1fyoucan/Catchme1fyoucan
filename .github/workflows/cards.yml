@@ -4,6 +4,11 @@ on:
   schedule:
     - cron: "23 4 * * *" # daily, 04:23 UTC
   workflow_dispatch: # run it by hand after the first push
+    inputs:
+      allow_drop:
+        description: "Accept a large drop in the contribution total"
+        type: boolean
+        default: false
   push:
     paths: # re-render when the inputs change
       - config.json
@@ -36,6 +41,7 @@ jobs:
           # GITHUB_TOKEN sees public activity. To also count private contributions,
           # add a classic PAT with `read:user` as the repo secret STATS_TOKEN.
           GH_TOKEN: ${{ secrets.STATS_TOKEN || secrets.GITHUB_TOKEN }}
+          ALLOW_DROP: ${{ inputs.allow_drop && '1' || '' }}
         run: python scripts/fetch_data.py
 
       - name: Render cards
